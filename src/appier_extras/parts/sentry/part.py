@@ -28,6 +28,7 @@ __copyright__ = "Copyright (c) 2008-2024 Hive Solutions Lda."
 __license__ = "Apache License, Version 2.0"
 """ The license for the module """
 
+import re
 import sys
 import uuid
 import logging
@@ -85,6 +86,19 @@ PREFIXES = ("code.", "sentry.", "logger.", "thread.", "process.", "server.")
 
 FILTERED = "[Filtered]"
 """ The value that replaces the values of the sensitive keys """
+
+SEPARATOR_REGEX = re.compile(r"[:=][ \t]*")
+""" The regular expression of the separators between the keys and
+the values in the messages of the log records (eg: "Password: value"
+or "api_key=value"), as the values may be part of the message """
+
+KEY_REGEX = re.compile(r"[\w\-\.]+(?: [\w\-\.]+)?")
+""" The regular expression of the (reversed) key that precedes a
+separator in a message, of at most two words (eg: "Secret Key") """
+
+VALUE_REGEX = re.compile(r"[^\s&,;]+")
+""" The regular expression of the value that follows a separator
+in a message, up to the next blank or delimiter character """
 
 TIMEOUT = 2.0
 """ The default timeout (in seconds) for the flush operations, so
@@ -527,7 +541,7 @@ class SentryPart(appier.Part):
             name, sep, _value = part.partition("=")
             if not sep:
                 parts.append(FILTERED)
-            elif self._is_sensitive(name):
+            elif self._is_sensitive(appier.legacy.unquote(name)):
                 parts.append(name + "=" + FILTERED)
             else:
                 parts.append(part)
@@ -540,6 +554,18 @@ class SentryPart(appier.Part):
         if not self._is_logger(attributes.get("logger.name", None)):
             return None
 
+        # filters the values of the sensitive keys in the message itself (eg:
+        # credentials logged at setup) removing the parameters of the message
+        # in case it's changed, as they would contain the same values
+        body = log.get("body", None)
+        if body and appier.legacy.is_string(body, all=True):
+            log["body"] = self._message(body)
+            if not log["body"] == body:
+                for name in list(attributes.keys()):
+                    if not name.startswith("sentry.message.parameter."):
+                        continue
+                    del attributes[name]
+
         # filters the attributes (and the values nested in them) whose names
         # are sensitive, keeping the ones that are set by the SDK itself
         for name in list(attributes.keys()):
@@ -547,6 +573,28 @@ class SentryPart(appier.Part):
                 continue
             attributes[name] = self._filter(name, attributes[name])
         return log
+
+    def _message(self, message):
+        # replaces the values that follow a sensitive key in the message (eg:
+        # "Password: value") going through the separators only, so that the
+        # cost is linear in the size of the message (no regex backtracking)
+        result = []
+        position = 0
+        for match in SEPARATOR_REGEX.finditer(message):
+            start, end = match.span()
+            if start < position:
+                continue
+            key = KEY_REGEX.match(message[max(0, start - 64) : start][::-1])
+            if not key or not self._is_sensitive(key.group()[::-1]):
+                continue
+            value = VALUE_REGEX.match(message, end)
+            if not value:
+                continue
+            result.append(message[position:end])
+            result.append(FILTERED)
+            position = value.end()
+        result.append(message[position:])
+        return "".join(result)
 
     def _is_logger(self, name):
         if not name:

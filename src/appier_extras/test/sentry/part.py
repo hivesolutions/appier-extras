@@ -650,6 +650,9 @@ class SentryPartTest(unittest.TestCase):
             part._query("page=1&api_key=secret&sid&Email=a%40b.com&code=secret"),
             "page=1&api_key=[Filtered]&[Filtered]&Email=[Filtered]&code=[Filtered]",
         )
+        self.assertEqual(
+            part._query("%74oken=secret&page=1"), "%74oken=[Filtered]&page=1"
+        )
 
     def test__before_send_log(self):
         part = self.app.sentry_part
@@ -680,6 +683,49 @@ class SentryPartTest(unittest.TestCase):
                 "data": dict(password="[Filtered]", items=[dict(card="[Filtered]")]),
             },
         )
+
+        log = dict(
+            body="Password: root",
+            attributes={
+                "logger.name": logger,
+                "sentry.message.template": "Password: %s",
+                "sentry.message.parameter.0": "root",
+            },
+        )
+        result = part._before_send_log(log, {})
+        self.assertEqual(result["body"], "Password: [Filtered]")
+        self.assertEqual(
+            result["attributes"],
+            {"logger.name": logger, "sentry.message.template": "Password: %s"},
+        )
+
+        log = dict(
+            body="Order 1 loaded",
+            attributes={"logger.name": logger, "sentry.message.parameter.0": 1},
+        )
+        result = part._before_send_log(log, {})
+        self.assertEqual(result["body"], "Order 1 loaded")
+        self.assertEqual(result["attributes"]["sentry.message.parameter.0"], 1)
+
+    def test__message(self):
+        part = self.app.sentry_part
+        self.assertEqual(part._message("Password: root"), "Password: [Filtered]")
+        self.assertEqual(part._message("Secret Key: 3f2a"), "Secret Key: [Filtered]")
+        self.assertEqual(part._message("Username: root"), "Username: root")
+        self.assertEqual(
+            part._message("GET https://example.com/?api_key=secret&page=1"),
+            "GET https://example.com/?api_key=[Filtered]&page=1",
+        )
+        self.assertEqual(
+            part._message("Problem: token=secret, retrying"),
+            "Problem: token=[Filtered], retrying",
+        )
+        self.assertEqual(
+            part._message("Password: token=secret"), "Password: [Filtered]"
+        )
+        self.assertEqual(part._message("Time: 12:30:45"), "Time: 12:30:45")
+        self.assertEqual(part._message("Token:"), "Token:")
+        self.assertEqual(part._message(""), "")
 
     def test__is_logger(self):
         part = self.app.sentry_part
