@@ -93,7 +93,7 @@ setuptools.setup(
         "appier_extras.parts.diag": ["templates/*", "templates/*/*"],
     },
     entry_points={"console_scripts": ["markdown = appier_extras.utils.markdown:run"]},
-    install_requires=["appier"],
+    install_requires=["appier>=1.46.0"],
     classifiers=[
         "Development Status :: 5 - Production/Stable",
         "Topic :: Utilities",

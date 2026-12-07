@@ -26,5 +26,7 @@ __license__ = "Apache License, Version 2.0"
 """ The license for the module """
 
 from . import part
+from . import tracing
 
 from .part import SentryPart
+from .tracing import RateSampler, SentryExporter

@@ -28,14 +28,16 @@ __copyright__ = "Copyright (c) 2008-2024 Hive Solutions Lda."
 __license__ = "Apache License, Version 2.0"
 """ The license for the module """
 
-import re
 import sys
+import uuid
 import logging
 import threading
 
 import appier
 
 from appier_extras import base
+
+from . import tracing
 
 TERMS = (
     "auth",
@@ -54,6 +56,10 @@ TERMS = (
     "xsrf",
     "credential",
     "signature",
+    "code",
+    "saml",
+    "sso",
+    "identity",
     "card",
     "cvv",
     "cvc",
@@ -62,29 +68,36 @@ TERMS = (
     "forwarded",
     "real-ip",
     "client-ip",
+    "connecting-ip",
 )
 """ The terms that identify the sensitive keys (eg: headers, query
 parameters and log attributes) whose values are never sent to
 Sentry, matched as case insensitive sub-strings of the keys """
 
+URL_HEADERS = ("referer", "x-original-url", "x-rewrite-url")
+""" The (lower cased) names of the headers whose values are URLs,
+sent without their query string as it may contain secrets (eg: the
+token of a password reset link in the referer) """
+
+PREFIXES = ("code.", "sentry.", "logger.", "thread.", "process.", "server.")
+""" The prefixes of the log attributes that are set by the SDK itself
+(eg: the location of the code) and that are never filtered """
+
 FILTERED = "[Filtered]"
 """ The value that replaces the values of the sensitive keys """
 
-EVENT_ID_REGEX = re.compile(r"^[0-9a-f]{32}$")
-""" The regular expression that validates an event identifier,
-used to make sure that the error uid can be used as such """
+TIMEOUT = 2.0
+""" The default timeout (in seconds) for the flush operations, so
+that stopping the app never blocks for long (eg: Sentry unreachable) """
 
-DATA_COLLECTION = dict(
-    user_info=False,
-    cookies=dict(mode="off"),
-    http_bodies=[],
-    http_headers=dict(request=dict(mode="denylist", terms=list(TERMS))),
-    url_query_params=dict(mode="denylist", terms=list(TERMS)),
-    stack_frame_variables=False,
-)
-""" The data collection options of the SDK, that never send the
-user information, cookies, bodies and local variables (that may
-contain any of those) and filter the sensitive keys """
+DATA_COLLECTION = dict(user_info=False, stack_frame_variables=False)
+""" The data collection options of the SDK, that never send the user
+information nor the local variables (that may contain any personal
+data), the request data is built and filtered by the part itself """
+
+OWNER = None
+""" The part that has initialized the (process global) Sentry client
+the last, as the apps of a process share the same client """
 
 
 class SentryPart(appier.Part):
@@ -127,7 +140,7 @@ class SentryPart(appier.Part):
     def info(self):
         info = appier.Part.info(self)
         info.update(
-            enabled=True if self.dsn else False,
+            enabled=True if getattr(self, "_sdk", None) else False,
             environment=self.environment,
             release=self.release,
             traces_sample_rate=self.traces_sample_rate,
@@ -141,6 +154,7 @@ class SentryPart(appier.Part):
         appier.Part.load(self)
 
         self._sdk = None
+        self._client = None
         self._provider = None
         self._local = threading.local()
 
@@ -151,7 +165,8 @@ class SentryPart(appier.Part):
             return
 
         # tries to initialize the Sentry SDK, which may fail in case it's
-        # not installed (eg: older Python versions) leaving the part disabled
+        # not installed (eg: older Python versions) or in case the settings
+        # are not valid, leaving the part disabled
         self._sdk = self._init()
         if not self._sdk:
             return
@@ -163,6 +178,8 @@ class SentryPart(appier.Part):
         self.owner.bind("stop", self.stop)
 
     def unload(self):
+        global OWNER
+
         appier.Part.unload(self)
 
         if not self._sdk:
@@ -174,11 +191,18 @@ class SentryPart(appier.Part):
         self.owner.unbind("child", self.child)
         self.owner.unbind("stop", self.stop)
 
-        # flushes the pending spans and closes the client, which sends
-        # the pending events and logs before stopping its transport
-        self.flush()
-        self._sdk.get_client().close()
+        # flushes the pending spans and closes the client created by this
+        # part, which sends the pending events and logs before stopping its
+        # transport, then stops both the export of spans and the propagation
+        self._flush_traces()
+        self._client.close()
+        tracing.EXPORTER.exporter = None
+        if hasattr(appier, "telemetry"):
+            appier.telemetry.set_targets([])
+        if OWNER is self:
+            OWNER = None
         self._sdk = None
+        self._client = None
 
     def before_request(self):
         self._local.request = True
@@ -189,13 +213,27 @@ class SentryPart(appier.Part):
     def exception(self, exception, is_soft=False):
         if not self._sdk:
             return
-        if not self.soft and self._is_soft(exception, is_soft=is_soft):
+
+        # the soft errors (client errors of the request) are skipped unless
+        # configured otherwise, notice that a failure in background work is
+        # always reported as there's no request (and client) to blame
+        is_request = getattr(self._local, "request", False)
+        if not self.soft and is_request and self._is_soft(exception, is_soft=is_soft):
             return
-        self.capture_exception(exception)
+
+        # captures the exception making sure that a failure while capturing
+        # never breaks the handling of the error by the app (eg: response)
+        try:
+            self.capture_exception(exception)
+        except Exception as exception_c:
+            self.logger.warning(
+                "Problem capturing exception in Sentry: %s" % exception_c
+            )
 
     def child(self, *args, **kwargs):
-        # initializes the SDK again in the forked child process, as the
-        # transport thread of the parent process does not survive the fork
+        # initializes the SDK again in the forked child process, so that the
+        # child has its own client and transport, without the events that
+        # were still pending in the parent process at the time of the fork
         self._sdk = self._init()
 
     def stop(self, *args, **kwargs):
@@ -204,9 +242,8 @@ class SentryPart(appier.Part):
     def flush(self, timeout=None):
         if not self._sdk:
             return
-        self._sdk.flush(timeout=timeout)
-        if self._provider:
-            self._provider.force_flush()
+        self._sdk.flush(timeout=timeout or TIMEOUT)
+        self._flush_traces(timeout=timeout)
 
     def capture_exception(self, exception):
         """
@@ -219,8 +256,13 @@ class SentryPart(appier.Part):
         :type exception: Exception
         :param exception: The exception to be captured.
         :rtype: String
-        :return: The identifier of the event that has been captured.
+        :return: The identifier of the event that has been captured or
+        an invalid value in case the part is disabled or the event has
+        not been sent (eg: duplicated).
         """
+
+        if not self._sdk:
+            return None
 
         # uses the information of the exception that is being handled in
         # case it's the provided one (stack trace) otherwise the exception
@@ -236,19 +278,22 @@ class SentryPart(appier.Part):
         tags = event.setdefault("tags", dict())
         uid = getattr(exception, "uid", None)
         if uid:
-            event_id = uid.hex if hasattr(uid, "hex") else str(uid).replace("-", "")
-            if EVENT_ID_REGEX.match(event_id):
+            event_id = self._event_id(uid)
+            if event_id:
                 event["event_id"] = event_id
             tags["error_id"] = str(uid)
 
         # in case the exception has been raised in the handling of a request
         # adds the (filtered) request information to the event, notice that
-        # background work never has the request set (thread local)
+        # background work never has the request set (thread local) and that
+        # the transaction only uses the (low cardinality) route template
         if getattr(self._local, "request", False):
             request = self.owner.request
             route = getattr(request, "route", None)
             event["request"] = self._request(request)
-            event["transaction"] = "%s %s" % (request.method, route or request.path)
+            event["transaction"] = (
+                "%s %s" % (request.method, route) if route else request.method
+            )
             if route:
                 tags["http.route"] = route
             tags["http.status_code"] = str(request.code)
@@ -256,6 +301,8 @@ class SentryPart(appier.Part):
         return self._sdk.capture_event(event, hint=hint)
 
     def _init(self):
+        global OWNER
+
         # imports the Sentry SDK (without installing it) making sure that
         # the major version is the expected one (options are not compatible)
         sentry_sdk = appier.import_pip(
@@ -271,9 +318,9 @@ class SentryPart(appier.Part):
 
         integrations = [sentry_sdk.integrations.dedupe.DedupeIntegration()]
 
-        # sends the log records as Sentry Logs (never below the info level)
-        # without ever creating events (issues) or breadcrumbs from them, as
-        # the errors are only captured from the exception event
+        # sends the log records of the app as Sentry Logs (never below the
+        # info level) without ever creating events (issues) or breadcrumbs
+        # from them, as the errors are only captured from the exception event
         if self.logs:
             integrations.append(
                 sentry_sdk.integrations.logging.LoggingIntegration(
@@ -283,70 +330,123 @@ class SentryPart(appier.Part):
                 )
             )
 
-        # in case the traces are available adds the integration that sends
-        # the OpenTelemetry spans to Sentry and links the events to them
-        otlp = self._traces()
-        if otlp:
-            integrations.append(otlp)
+        # initializes the SDK (and the traces) leaving the part disabled in
+        # case the settings are not valid (eg: malformed DSN), restoring the
+        # global state that may have been changed by the traces
+        try:
+            otlp = self._traces()
+            if otlp:
+                integrations.append(otlp)
 
-        options = dict(
-            dsn=self.dsn,
-            environment=self.environment or self.owner.instance,
-            release=self.release or self._release(),
-            default_integrations=False,
-            integrations=integrations,
-            trace_propagation_targets=[],
-            data_collection=DATA_COLLECTION,
-            before_send_log=self._before_send_log,
-        )
-        if self.transport:
-            options["transport"] = self.transport
-        sentry_sdk.init(**options)
+            options = dict(
+                dsn=self.dsn,
+                environment=self.environment or self.owner.instance,
+                release=self.release or self._release(),
+                default_integrations=False,
+                integrations=integrations,
+                trace_propagation_targets=[],
+                data_collection=DATA_COLLECTION,
+                before_send_log=self._before_send_log,
+            )
+            if self.transport:
+                options["transport"] = self.transport
+            sentry_sdk.init(**options)
+        except Exception as exception:
+            tracing.EXPORTER.exporter = None
+            if hasattr(appier, "telemetry"):
+                appier.telemetry.set_targets([])
+            self.logger.warning(
+                "Problem initializing Sentry, Sentry is disabled: %s" % exception
+            )
+            return None
 
+        # warns about the client being shared with another app of the process,
+        # as the client is global and the latest one receives all the events
+        if OWNER and not OWNER is self:
+            self.logger.warning(
+                "Sentry client replaced, events of all apps sent with it"
+            )
+        OWNER = self
+
+        self._client = sentry_sdk.get_client()
         return sentry_sdk
 
     def _traces(self):
         # in case the traces are disabled (no sampling) or the version of
         # appier in use does not provide the telemetry there's nothing to
-        # be done, otherwise sets the targets of the trace propagation
+        # be done, the same happens for an invalid sample rate
         if not self.traces_sample_rate or not hasattr(appier, "telemetry"):
             return None
-        appier.telemetry.set_targets(self.propagation_targets)
+        if self.traces_sample_rate < 0.0 or self.traces_sample_rate > 1.0:
+            self.logger.warning(
+                "Invalid Sentry traces sample rate (%s), traces are disabled"
+                % self.traces_sample_rate
+            )
+            return None
 
         try:
             import opentelemetry.trace
             import opentelemetry.sdk.trace
             import opentelemetry.sdk.resources
+            import opentelemetry.sdk.trace.export
             import opentelemetry.sdk.trace.sampling
+            import opentelemetry.exporter.otlp.proto.http.trace_exporter
             import sentry_sdk.integrations.otlp
         except Exception:
             self.logger.warning("No OpenTelemetry SDK installed, traces are disabled")
             return None
 
         # creates the tracer provider with the resource of the app and with
-        # a sampler that applies the sample rate to the remote parents as well,
-        # so that callers cannot force the sampling of the traces, notice that
-        # an existing provider (eg: from a previous load) is used instead
+        # a sampler that samples the root spans and the ones of remote parents
+        # with a random draw (callers can't force the sampling with crafted
+        # trace identifiers), notice that the provider created by a previous
+        # load is reused and that a provider set by the app keeps its sampler
         provider = opentelemetry.trace.get_tracer_provider()
-        if not isinstance(provider, opentelemetry.sdk.trace.TracerProvider):
-            sampling = opentelemetry.sdk.trace.sampling
-            ratio = sampling.TraceIdRatioBased(self.traces_sample_rate)
+        if provider is tracing.PROVIDER:
+            tracing.SAMPLER.rate = self.traces_sample_rate
+        elif isinstance(provider, opentelemetry.sdk.trace.TracerProvider):
+            self.logger.warning(
+                "Tracer provider set by the app, Sentry sample rate not applied"
+            )
+        else:
+            tracing.SAMPLER = tracing.RateSampler(self.traces_sample_rate)
             provider = opentelemetry.sdk.trace.TracerProvider(
                 resource=opentelemetry.sdk.resources.Resource.create(
                     appier.telemetry.resource(self.owner)
                 ),
-                sampler=sampling.ParentBased(
-                    ratio,
-                    remote_parent_sampled=ratio,
-                    remote_parent_not_sampled=ratio,
+                sampler=opentelemetry.sdk.trace.sampling.ParentBased(
+                    tracing.SAMPLER,
+                    remote_parent_sampled=tracing.SAMPLER,
+                    remote_parent_not_sampled=tracing.SAMPLER,
                 ),
             )
             opentelemetry.trace.set_tracer_provider(provider)
+            tracing.PROVIDER = provider
         self._provider = provider
 
+        # adds the (global) exporter that removes the personal data from the
+        # spans to the provider (only once) and points it to the project of
+        # the DSN, as done by the SDK itself (endpoint and authentication)
+        if not provider in tracing.PROVIDERS:
+            provider.add_span_processor(
+                opentelemetry.sdk.trace.export.BatchSpanProcessor(tracing.EXPORTER)
+            )
+            tracing.PROVIDERS.append(provider)
+        auth = sentry_sdk.utils.Dsn(self.dsn).to_auth(
+            "sentry.python/%s" % sentry_sdk.VERSION
+        )
+        exporter_m = opentelemetry.exporter.otlp.proto.http.trace_exporter
+        tracing.EXPORTER.exporter = exporter_m.OTLPSpanExporter(
+            endpoint=auth.get_api_url(sentry_sdk.consts.EndpointType.OTLP_TRACES),
+            headers={"X-Sentry-Auth": auth.to_header()},
+        )
+
+        appier.telemetry.set_targets(self.propagation_targets)
         self._instrument()
 
-        return sentry_sdk.integrations.otlp.OTLPIntegration()
+        return sentry_sdk.integrations.otlp.OTLPIntegration(
+            setup_otlp_traces_exporter=False
+        )
 
     def _instrument(self):
         # instruments the database clients (MongoDB and Redis) in case their
@@ -367,49 +467,101 @@ class SentryPart(appier.Part):
                 continue
             instrumentor.instrument()
 
+    def _flush_traces(self, timeout=None):
+        if not self._provider:
+            return
+        self._provider.force_flush(int((timeout or TIMEOUT) * 1000))
+
     def _release(self):
         name = self.owner.name_b
         version = self.owner.version
         return "%s@%s" % (name, version) if version else name
 
+    def _event_id(self, uid):
+        # converts the uid into the (lower cased hexadecimal) format of the
+        # event identifiers, ignoring the values that are not valid UUIDs
+        try:
+            return uuid.UUID(str(uid)).hex
+        except ValueError:
+            return None
+
     def _is_soft(self, exception, is_soft=False):
+        # only the errors of the app itself with a client error code (4xx)
+        # are soft, never the errors of other services (eg: HTTP errors of
+        # outbound calls) whose codes are not the ones of the request
         if is_soft:
             return True
-        code = hasattr(exception, "code") and exception.code or 500
+        if not isinstance(exception, appier.AppierException):
+            return False
+        code = exception.code
         if not isinstance(code, int):
             return False
         return code >= 400 and code < 500
 
     def _request(self, request):
-        host = request.get_host()
+        # builds the URL from the host in the headers (as done by the request
+        # itself) never failing for invalid values of the environment (port)
+        host = request.get_header("X-Forwarded-Host") or request.get_header("Host")
         return dict(
             method=request.method,
-            url="%s://%s%s" % (request.scheme or "http", host, request.path),
+            url="%s://%s%s" % (request.scheme or "http", host or "", request.path),
             query_string=self._query(request.query),
             headers=dict(
-                (name, FILTERED if self._is_sensitive(name) else value)
+                (name, self._header(name, value))
                 for name, value in request.in_headers.items()
             ),
         )
+
+    def _header(self, name, value):
+        if self._is_sensitive(name):
+            return FILTERED
+        if name.lower() in URL_HEADERS and value:
+            return value.split("?", 1)[0].split("#", 1)[0]
+        return value
 
     def _query(self, query):
         if not query:
             return ""
         parts = []
         for part in query.split("&"):
-            name = part.split("=", 1)[0]
-            parts.append((name + "=" + FILTERED) if self._is_sensitive(name) else part)
+            name, sep, _value = part.partition("=")
+            if not sep:
+                parts.append(FILTERED)
+            elif self._is_sensitive(name):
+                parts.append(name + "=" + FILTERED)
+            else:
+                parts.append(part)
         return "&".join(parts)
 
     def _before_send_log(self, log, hint):
-        attributes = log.get("attributes", None)
-        if not attributes:
-            return log
+        # only the records of the loggers of the app are sent, never the ones
+        # of third party libraries (eg: HTTP clients logging their URLs)
+        attributes = log.get("attributes", None) or dict()
+        if not self._is_logger(attributes.get("logger.name", None)):
+            return None
+
+        # filters the attributes (and the values nested in them) whose names
+        # are sensitive, keeping the ones that are set by the SDK itself
         for name in list(attributes.keys()):
-            if not self._is_sensitive(name):
+            if name.startswith(PREFIXES):
                 continue
-            attributes[name] = FILTERED
+            attributes[name] = self._filter(name, attributes[name])
         return log
+
+    def _is_logger(self, name):
+        if not name:
+            return False
+        logger = self.owner.logger.name
+        return name == logger or name.startswith(logger + ".")
+
+    def _filter(self, name, value):
+        if self._is_sensitive(str(name)):
+            return FILTERED
+        if isinstance(value, dict):
+            return dict((key, self._filter(key, item)) for key, item in value.items())
+        if isinstance(value, (list, tuple)):
+            return [self._filter("", item) for item in value]
+        return value
 
     def _is_sensitive(self, name):
         name = name.lower()
