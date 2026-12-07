@@ -1,1 +1,4 @@
 pillow
+sentry-sdk>=3; python_version >= "3.7"
+opentelemetry-sdk; python_version >= "3.10"
+opentelemetry-exporter-otlp-proto-http; python_version >= "3.10"
