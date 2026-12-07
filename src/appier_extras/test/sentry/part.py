@@ -717,9 +717,18 @@ class SentryPartTest(unittest.TestCase):
             "GET https://example.com/?api_key=[Filtered]&page=1",
         )
         self.assertEqual(
-            part._message("Problem: token=secret, retrying"),
-            "Problem: token=[Filtered], retrying",
+            part._message("Problem: token=secret retrying"),
+            "Problem: token=[Filtered] retrying",
         )
+        self.assertEqual(part._message("Password: &secret"), "Password: [Filtered]")
+        self.assertEqual(
+            part._message("Password: part&secret;more, end"), "Password: [Filtered]"
+        )
+        self.assertEqual(
+            part._message("Password: secret\nUsername: root"),
+            "Password: [Filtered]\nUsername: root",
+        )
+        self.assertEqual(part._message("token=a,b;c&page=1"), "token=[Filtered]&page=1")
         self.assertEqual(
             part._message("Password: token=secret"), "Password: [Filtered]"
         )

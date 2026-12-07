@@ -96,9 +96,14 @@ KEY_REGEX = re.compile(r"[\w\-\.]+(?: [\w\-\.]+)?")
 """ The regular expression of the (reversed) key that precedes a
 separator in a message, of at most two words (eg: "Secret Key") """
 
-VALUE_REGEX = re.compile(r"[^\s&,;]+")
-""" The regular expression of the value that follows a separator
-in a message, up to the next blank or delimiter character """
+VALUE_REGEX = re.compile(r"[^\s&]+")
+""" The regular expression of the value that follows an equals sign
+in a message (eg: query string) up to the next blank or ampersand """
+
+VALUE_LINE_REGEX = re.compile(r"[^\r\n]+")
+""" The regular expression of the value that follows a colon in a
+message (eg: "Password: value") up to the end of the line, as such
+values may contain any character (eg: generated passwords) """
 
 TIMEOUT = 2.0
 """ The default timeout (in seconds) for the flush operations, so
@@ -587,7 +592,8 @@ class SentryPart(appier.Part):
             key = KEY_REGEX.match(message[max(0, start - 64) : start][::-1])
             if not key or not self._is_sensitive(key.group()[::-1]):
                 continue
-            value = VALUE_REGEX.match(message, end)
+            is_line = message[start] == ":"
+            value = (VALUE_LINE_REGEX if is_line else VALUE_REGEX).match(message, end)
             if not value:
                 continue
             result.append(message[position:end])
