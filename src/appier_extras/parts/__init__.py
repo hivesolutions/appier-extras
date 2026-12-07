@@ -38,6 +38,7 @@ from . import preflight
 from . import prismic
 from . import recaptcha
 from . import sematext
+from . import sentry
 
 from .admin import AdminPart
 from .captcha import CaptchaPart
@@ -52,3 +53,4 @@ from .preflight import PreflightPart
 from .prismic import Prismic
 from .recaptcha import ReCaptchaPart, recaptcha_protect, recaptcha_ensure
 from .sematext import SematextHandler, SematextPart
+from .sentry import SentryPart
