@@ -388,6 +388,15 @@ class SentryPart(appier.Part):
         OWNER = self
 
         self._client = sentry_sdk.get_client()
+
+        # sets the environment and the release of the client in the spans
+        # exported to Sentry, as Sentry only reads them from the attributes
+        # of the spans (and never from the resource) received through OTLP
+        tracing.EXPORTER.attributes = {
+            "sentry.environment": self._client.options["environment"],
+            "sentry.release": self._client.options["release"],
+        }
+
         return sentry_sdk
 
     def _traces(self):

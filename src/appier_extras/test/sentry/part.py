@@ -499,7 +499,12 @@ class SentryPartTest(unittest.TestCase):
         exporter = exporter_m.InMemorySpanExporter()
 
         self.app.unload()
-        self.app = self._app(traces_sample_rate=1.0, propagation_targets=["hive.pt"])
+        self.app = self._app(
+            environment="testing",
+            release="sentry@1.0.0",
+            traces_sample_rate=1.0,
+            propagation_targets=["hive.pt"],
+        )
         tracing.EXPORTER.exporter = exporter
         try:
             self.assertEqual(appier.telemetry.TARGETS, ["hive.pt"])
@@ -521,6 +526,8 @@ class SentryPartTest(unittest.TestCase):
             self.assertEqual("user_agent.original" in server.attributes, False)
             self.assertEqual("url.path" in server.attributes, False)
             self.assertEqual(server.attributes["http.route"], "/fail")
+            self.assertEqual(server.attributes["sentry.environment"], "testing")
+            self.assertEqual(server.attributes["sentry.release"], "sentry@1.0.0")
             self.assertEqual(server.events, ())
             self.assertEqual(server.status.description, None)
             self.assertEqual(
