@@ -134,6 +134,22 @@ class SentryExporterTest(unittest.TestCase):
         )
         self.assertEqual(result.status.description, None)
 
+        exporter.attributes = {
+            "sentry.environment": "production",
+            "sentry.release": "1.0.0",
+            "http.route": "/",
+        }
+        result = exporter._scrub(span)
+        self.assertEqual(
+            dict(result.attributes),
+            {
+                "sentry.environment": "production",
+                "sentry.release": "1.0.0",
+                "http.route": "/",
+            },
+        )
+        self.assertEqual(dict(span.attributes)["http.route"], "/users/<id>")
+
     def _span(self):
         return opentelemetry.sdk.trace.ReadableSpan(
             name="GET /users/<id>",

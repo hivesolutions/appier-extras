@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-*
+* Traces sent to Sentry without their environment and release - [#50](https://github.com/hivesolutions/appier-extras/issues/50)
 
 ## [0.27.0] - 2026-12-07
 

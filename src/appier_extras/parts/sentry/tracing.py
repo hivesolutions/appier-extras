@@ -88,12 +88,17 @@ class SentryExporter(object):
     (attributes, exception events and status descriptions) before
     exporting them through the inner (OTLP) exporter.
 
+    The provided attributes (eg: the environment and the release of
+    the client) are added to every exported span, as Sentry reads them
+    from the attributes of the spans and not from their resource.
+
     Nothing is exported while there's no inner exporter, which is
     the case once the part that set it is unloaded.
     """
 
-    def __init__(self, exporter=None):
+    def __init__(self, exporter=None, attributes=None):
         self.exporter = exporter
+        self.attributes = attributes or dict()
 
     def export(self, spans):
         import opentelemetry.sdk.trace.export
@@ -124,6 +129,7 @@ class SentryExporter(object):
             for key, value in (span.attributes or dict()).items()
             if not key in ATTRIBUTES
         )
+        attributes.update(self.attributes)
         return opentelemetry.sdk.trace.ReadableSpan(
             name=span.name,
             context=span.context,
