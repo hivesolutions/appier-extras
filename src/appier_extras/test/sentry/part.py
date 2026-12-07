@@ -179,6 +179,7 @@ class SentryPartTest(unittest.TestCase):
         self.assertEqual(self.app.sentry_part._client, None)
         self.assertEqual(client.transport, None)
         self.assertEqual(appier_extras.parts.sentry.tracing.EXPORTER.exporter, None)
+        self.assertEqual(appier_extras.parts.sentry.tracing.EXPORTER.attributes, {})
         self.assertEqual(appier_extras.parts.sentry.part.OWNER, None)
 
         self.app.sentry_part.exception(appier.OperationalError(message="failure"))

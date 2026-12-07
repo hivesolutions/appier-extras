@@ -212,10 +212,12 @@ class SentryPart(appier.Part):
 
         # flushes the pending spans and closes the client created by this
         # part, which sends the pending events and logs before stopping its
-        # transport, then stops both the export of spans and the propagation
+        # transport, then stops both the export of spans (and its attributes)
+        # and the propagation
         self._flush_traces()
         self._client.close()
         tracing.EXPORTER.exporter = None
+        tracing.EXPORTER.attributes = dict()
         if hasattr(appier, "telemetry"):
             appier.telemetry.set_targets([])
         if OWNER is self:
