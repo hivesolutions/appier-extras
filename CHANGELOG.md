@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-* Sentry errors, traces and logs, enabled by setting the Sentry DSN, with cookies, credentials, request bodies and IP addresses filtered out - [#50](https://github.com/hivesolutions/appier-extras/issues/50)
+*
 
 ### Changed
 
@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 *
+
+## [0.27.0] - 2026-12-07
+
+### Added
+
+* Sentry errors, traces and logs, enabled by setting the Sentry DSN, with cookies, credentials, request bodies and IP addresses filtered out - [#50](https://github.com/hivesolutions/appier-extras/issues/50)
 
 ## [0.26.8] - 2026-04-29
 
