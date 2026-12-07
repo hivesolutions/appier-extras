@@ -101,6 +101,18 @@ The following are reserved configuration variables that modify Appier Extras beh
 | **SEMATEXT_BUFFER_SIZE** | `int`  | The size of the buffer (in number of entries) until the buffer is flushed (defaults to `128`). |
 | **SEMATEXT_TIMEOUT**     | `int`  | The timeout in seconds in seconds until the buffer is flushed (defaults to `30`).              |
 
+### Sentry
+
+| Name                           | Type    | Description                                                                                                                                                                     |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **SENTRY_DSN**                 | `str`   | The DSN of the Sentry project, the part is only active when defined and requires the `sentry-sdk` (3.x) package (defaults to `None`).                                           |
+| **SENTRY_ENVIRONMENT**         | `str`   | The environment of the errors, traces and logs sent to Sentry (defaults to the app instance or profile).                                                                        |
+| **SENTRY_RELEASE**             | `str`   | The release of the errors, traces and logs sent to Sentry (defaults to the app name and version).                                                                               |
+| **SENTRY_TRACES_SAMPLE_RATE**  | `float` | The ratio of the traces sent to Sentry, `0.0` disables them and they require the `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` packages (defaults to `0.1`). |
+| **SENTRY_SOFT**                | `bool`  | If the soft errors (not found and other client errors) should also be sent to Sentry (defaults to `False`).                                                                     |
+| **SENTRY_LOGS**                | `bool`  | If the log records (info level or above) should be sent to Sentry as logs, never as errors (defaults to `True`).                                                                |
+| **SENTRY_PROPAGATION_TARGETS** | `list`  | The hosts (separated by `;`) that receive the trace context headers in the outbound requests, any other host never receives them (defaults to `[]`).                            |
+
 ### Preflight
 
 | Name                  | Type  | Description                                                                                                                                            |
