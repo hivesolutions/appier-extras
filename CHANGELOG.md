@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+*
+
+## [0.27.2] - 2026-12-08
+
+### Fixed
+
 * Database queries and outbound calls made outside a request or job starting Sentry traces of their own - [#50](https://github.com/hivesolutions/appier-extras/issues/50)
 
 ## [0.27.1] - 2026-12-07
