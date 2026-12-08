@@ -84,6 +84,8 @@ class AdminPartTest(unittest.TestCase):
     def test_facebook(self):
         self._ensure_mock()
 
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+
         response = self.app.get("/admin/facebook")
         self.assertEqual(response.code, 404)
         self.assertEqual(self._message(response), "Facebook not available")
@@ -107,9 +109,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/facebook", query="context=global&skey=" + admin.key
                 )
@@ -153,6 +152,8 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_facebook(self):
         self._ensure_mock()
 
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+
         response = self.app.get("/admin/facebook/oauth")
         self.assertEqual(response.code, 404)
         self.assertEqual(self._message(response), "Facebook not available")
@@ -177,9 +178,6 @@ class AdminPartTest(unittest.TestCase):
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.facebook_token, None)
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/facebook/oauth",
                     query="code=code&state=global:&skey=" + admin.key,
@@ -194,6 +192,8 @@ class AdminPartTest(unittest.TestCase):
 
     def test_github(self):
         self._ensure_mock()
+
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
 
         response = self.app.get("/admin/github")
         self.assertEqual(response.code, 404)
@@ -218,9 +218,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/github", query="context=global&skey=" + admin.key
                 )
@@ -281,6 +278,8 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_github(self):
         self._ensure_mock()
 
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+
         response = self.app.get("/admin/github/oauth")
         self.assertEqual(response.code, 404)
         self.assertEqual(self._message(response), "GitHub not available")
@@ -305,9 +304,6 @@ class AdminPartTest(unittest.TestCase):
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.github_token, None)
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/github/oauth",
                     query="code=code&state=global:&skey=" + admin.key,
@@ -322,6 +318,8 @@ class AdminPartTest(unittest.TestCase):
 
     def test_google(self):
         self._ensure_mock()
+
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
 
         response = self.app.get("/admin/google")
         self.assertEqual(response.code, 404)
@@ -346,9 +344,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/google", query="context=global&skey=" + admin.key
                 )
@@ -400,6 +395,8 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_google(self):
         self._ensure_mock()
 
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+
         response = self.app.get("/admin/google/oauth")
         self.assertEqual(response.code, 404)
         self.assertEqual(self._message(response), "Google not available")
@@ -425,9 +422,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(settings.google_token, None)
                 self.assertEqual(settings.google_email, None)
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/google/oauth",
                     query="code=code&state=global:&skey=" + admin.key,
@@ -445,6 +439,8 @@ class AdminPartTest(unittest.TestCase):
 
     def test_live(self):
         self._ensure_mock()
+
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
 
         response = self.app.get("/admin/live")
         self.assertEqual(response.code, 404)
@@ -469,9 +465,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/live", query="context=global&skey=" + admin.key
                 )
@@ -515,6 +508,8 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_live(self):
         self._ensure_mock()
 
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+
         response = self.app.get("/admin/live/oauth")
         self.assertEqual(response.code, 404)
         self.assertEqual(self._message(response), "Microsoft Live not available")
@@ -539,9 +534,6 @@ class AdminPartTest(unittest.TestCase):
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.live_token, None)
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/live/oauth",
                     query="code=code&state=global:&skey=" + admin.key,
@@ -556,6 +548,8 @@ class AdminPartTest(unittest.TestCase):
 
     def test_twitter(self):
         self._ensure_mock()
+
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
 
         response = self.app.get("/admin/twitter")
         self.assertEqual(response.code, 404)
@@ -580,9 +574,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/twitter", query="context=global&skey=" + admin.key
                 )
@@ -630,6 +621,8 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_twitter(self):
         self._ensure_mock()
 
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+
         response = self.app.get("/admin/twitter/oauth")
         self.assertEqual(response.code, 404)
         self.assertEqual(self._message(response), "Twitter not available")
@@ -658,9 +651,6 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(settings.twitter_token, None)
                 self.assertEqual(settings.twitter_token_secret, None)
 
-                admin = self._account(
-                    "admin", type=appier_extras.admin.Account.ADMIN_TYPE
-                )
                 response = self.app.get(
                     "/admin/twitter/oauth",
                     query="oauth_verifier=verifier&state=global:&skey=" + admin.key,
