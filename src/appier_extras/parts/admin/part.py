@@ -2019,6 +2019,8 @@ class AdminPart(
         entity.delete()
 
     def facebook(self):
+        if not self.has_facebook():
+            raise appier.NotFoundError(message="Facebook not available")
         next = self.field("next", "")
         context = self.field("context", "login")
         state = context + ":" + next
@@ -2054,6 +2056,8 @@ class AdminPart(
     def oauth_facebook(self):
         if not self.owner.admin_available:
             raise appier.SecurityError(message="Administration not available")
+        if not self.has_facebook():
+            raise appier.NotFoundError(message="Facebook not available")
         code = self.field("code")
         state = self.field("state")
         error = self.field("error")
@@ -2081,6 +2085,8 @@ class AdminPart(
         )
 
     def github(self):
+        if not self.has_github():
+            raise appier.NotFoundError(message="GitHub not available")
         next = self.field("next", "")
         context = self.field("context", "login")
         state = context + ":" + next
@@ -2116,6 +2122,8 @@ class AdminPart(
     def oauth_github(self):
         if not self.owner.admin_available:
             raise appier.SecurityError(message="Administration not available")
+        if not self.has_github():
+            raise appier.NotFoundError(message="GitHub not available")
         code = self.field("code")
         state = self.field("state")
         error = self.field("error")
@@ -2141,6 +2149,8 @@ class AdminPart(
         )
 
     def google(self):
+        if not self.has_google():
+            raise appier.NotFoundError(message="Google not available")
         next = self.field("next", "")
         context = self.field("context", "login")
         state = context + ":" + next
@@ -2187,6 +2197,8 @@ class AdminPart(
     def oauth_google(self):
         if not self.owner.admin_available:
             raise appier.SecurityError(message="Administration not available")
+        if not self.has_google():
+            raise appier.NotFoundError(message="Google not available")
         code = self.field("code")
         state = self.field("state")
         error = self.field("error")
@@ -2220,6 +2232,8 @@ class AdminPart(
         )
 
     def live(self):
+        if not self.has_live():
+            raise appier.NotFoundError(message="Microsoft Live not available")
         next = self.field("next", "")
         context = self.field("context", "login")
         state = context + ":" + next
@@ -2255,6 +2269,8 @@ class AdminPart(
     def oauth_live(self):
         if not self.owner.admin_available:
             raise appier.SecurityError(message="Administration not available")
+        if not self.has_live():
+            raise appier.NotFoundError(message="Microsoft Live not available")
         code = self.field("code")
         state = self.field("state")
         error = self.field("error")
@@ -2280,6 +2296,8 @@ class AdminPart(
         )
 
     def twitter(self):
+        if not self.has_twitter():
+            raise appier.NotFoundError(message="Twitter not available")
         next = self.field("next", "")
         context = self.field("context", "login")
         state = context + ":" + next
@@ -2317,6 +2335,8 @@ class AdminPart(
     def oauth_twitter(self):
         if not self.owner.admin_available:
             raise appier.SecurityError(message="Administration not available")
+        if not self.has_twitter():
+            raise appier.NotFoundError(message="Twitter not available")
         oauth_verifier = self.field("oauth_verifier")
         appier.verify(
             oauth_verifier,

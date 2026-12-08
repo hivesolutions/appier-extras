@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-*
+* Social login pages failing with a server error instead of not found when their provider is not set up
 
 ## [0.27.2] - 2026-12-08
 

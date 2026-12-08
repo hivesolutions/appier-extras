@@ -42,6 +42,8 @@ class Facebook(object):
             facebook = None
         if not facebook:
             return False
+        if not hasattr(facebook, "API"):
+            return False
         if not appier.conf("FB_ID"):
             return False
         if not appier.conf("FB_SECRET"):

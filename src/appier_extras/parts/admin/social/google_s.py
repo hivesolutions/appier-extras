@@ -42,6 +42,8 @@ class Google(object):
             google = None
         if not google:
             return False
+        if not hasattr(google, "API"):
+            return False
         if not appier.conf("GOOGLE_ID"):
             return False
         if not appier.conf("GOOGLE_SECRET"):

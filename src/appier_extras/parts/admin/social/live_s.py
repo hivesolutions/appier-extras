@@ -42,6 +42,8 @@ class Live(object):
             live = None
         if not live:
             return False
+        if not hasattr(live, "API"):
+            return False
         if not appier.conf("LIVE_ID"):
             return False
         if not appier.conf("LIVE_SECRET"):
