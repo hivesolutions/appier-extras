@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+*
+
+## [0.27.3] - 2026-12-08
+
+### Fixed
+
 * Social login pages failing with a server error instead of not found when their provider is not set up
 * Permission check when linking and unlinking the global social accounts
 * Unlinking GitHub from an account clearing its Twitter link instead
