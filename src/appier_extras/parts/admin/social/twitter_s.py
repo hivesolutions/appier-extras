@@ -42,6 +42,8 @@ class Twitter(object):
             twitter = None
         if not twitter:
             return False
+        if not hasattr(twitter, "API"):
+            return False
         if not appier.conf("TWITTER_KEY"):
             return False
         if not appier.conf("TWITTER_SECRET"):

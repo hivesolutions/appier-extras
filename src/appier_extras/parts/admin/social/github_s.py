@@ -42,6 +42,8 @@ class Github(object):
             github = None
         if not github:
             return False
+        if not hasattr(github, "API"):
+            return False
         if not appier.conf("GITHUB_ID"):
             return False
         if not appier.conf("GITHUB_SECRET"):
