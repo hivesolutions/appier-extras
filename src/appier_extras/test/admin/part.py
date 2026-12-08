@@ -47,6 +47,8 @@ stub API, never contacted as the routes only redirect to it """
 
 
 class API(object):
+    accesses = 0
+
     def __init__(self, *args, **kwargs):
         self.oauth_token = "token"
         self.oauth_token_secret = "secret"
@@ -56,6 +58,7 @@ class API(object):
         return AUTHORIZE_URL
 
     def oauth_access(self, *args, **kwargs):
+        API.accesses += 1
         return "access"
 
     def self_user(self, *args, **kwargs):
@@ -67,6 +70,7 @@ class API(object):
 
 class TwitterAPI(API):
     def oauth_access(self, *args, **kwargs):
+        API.accesses += 1
         return ("access", "access_secret")
 
 
@@ -75,6 +79,7 @@ class AdminPartTest(unittest.TestCase):
         self.app = appier.App(
             parts=(appier_extras.admin.AdminPart,), session_c=appier.MemorySession
         )
+        API.accesses = 0
 
     def tearDown(self):
         self.app.unload()
@@ -84,7 +89,7 @@ class AdminPartTest(unittest.TestCase):
     def test_facebook(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/facebook")
         self.assertEqual(response.code, 404)
@@ -105,13 +110,23 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
 
-                response = self.app.get("/admin/facebook", query="context=global")
+                response = self._get("/admin/facebook", "context=global")
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                response = self.app.get(
-                    "/admin/facebook", query="context=global&skey=" + admin.key
-                )
+                response = self._get("/admin/facebook", "context=global", user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/facebook", "context=global", manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/facebook", "context=global", social)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
+
+                response = self._get("/admin/facebook", "context=global", admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
         finally:
@@ -119,31 +134,37 @@ class AdminPartTest(unittest.TestCase):
             appier.conf_r("FB_SECRET")
 
     def test_unlink_facebook(self):
+        admin, user, manager, social = self._accounts()
+
         settings = appier_extras.admin.Settings.get_settings()
         settings.facebook_token = "token"
         settings.save()
 
-        response = self.app.get("/admin/facebook/unlink", query="context=global")
+        response = self._get("/admin/facebook/unlink", "context=global")
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "User not authenticated")
 
-        settings = appier_extras.admin.Settings.get_settings()
-        self.assertEqual(settings.facebook_token, "token")
+        response = self._get("/admin/facebook/unlink", "context=global", user)
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "Not enough permissions")
 
-        user = self._account("user")
-        response = self.app.get(
-            "/admin/facebook/unlink", query="context=global&skey=" + user.key
-        )
+        response = self._get("/admin/facebook/unlink", "context=global", manager)
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "Not enough permissions")
 
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.facebook_token, "token")
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
-        response = self.app.get(
-            "/admin/facebook/unlink", query="context=global&skey=" + admin.key
-        )
+        response = self._get("/admin/facebook/unlink", "context=global", social)
+        self.assertEqual(response.code, 303)
+
+        settings = appier_extras.admin.Settings.get_settings()
+        self.assertEqual(settings.facebook_token, None)
+
+        settings.facebook_token = "token"
+        settings.save()
+
+        response = self._get("/admin/facebook/unlink", "context=global", admin)
         self.assertEqual(response.code, 303)
 
         settings = appier_extras.admin.Settings.get_settings()
@@ -152,7 +173,7 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_facebook(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/facebook/oauth")
         self.assertEqual(response.code, 404)
@@ -169,23 +190,34 @@ class AdminPartTest(unittest.TestCase):
             with mock.patch.dict(
                 sys.modules, {"facebook": self._module("facebook", api=True)}
             ):
-                response = self.app.get(
-                    "/admin/facebook/oauth", query="code=code&state=global:"
-                )
+                query = "code=code&state=global:"
+
+                response = self._get("/admin/facebook/oauth", query)
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
+                response = self._get("/admin/facebook/oauth", query, user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/facebook/oauth", query, manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.facebook_token, None)
+                self.assertEqual(API.accesses, 0)
 
-                response = self.app.get(
-                    "/admin/facebook/oauth",
-                    query="code=code&state=global:&skey=" + admin.key,
-                )
+                response = self._get("/admin/facebook/oauth", query, social)
                 self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 1)
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.facebook_token, "access")
+
+                response = self._get("/admin/facebook/oauth", query, admin)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 2)
         finally:
             appier.conf_r("FB_ID")
             appier.conf_r("FB_SECRET")
@@ -193,7 +225,7 @@ class AdminPartTest(unittest.TestCase):
     def test_github(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/github")
         self.assertEqual(response.code, 404)
@@ -214,13 +246,23 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
 
-                response = self.app.get("/admin/github", query="context=global")
+                response = self._get("/admin/github", "context=global")
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                response = self.app.get(
-                    "/admin/github", query="context=global&skey=" + admin.key
-                )
+                response = self._get("/admin/github", "context=global", user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/github", "context=global", manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/github", "context=global", social)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
+
+                response = self._get("/admin/github", "context=global", admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
         finally:
@@ -228,31 +270,37 @@ class AdminPartTest(unittest.TestCase):
             appier.conf_r("GITHUB_SECRET")
 
     def test_unlink_github(self):
+        admin, user, manager, social = self._accounts()
+
         settings = appier_extras.admin.Settings.get_settings()
         settings.github_token = "token"
         settings.save()
 
-        response = self.app.get("/admin/github/unlink", query="context=global")
+        response = self._get("/admin/github/unlink", "context=global")
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "User not authenticated")
 
-        settings = appier_extras.admin.Settings.get_settings()
-        self.assertEqual(settings.github_token, "token")
+        response = self._get("/admin/github/unlink", "context=global", user)
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "Not enough permissions")
 
-        user = self._account("user")
-        response = self.app.get(
-            "/admin/github/unlink", query="context=global&skey=" + user.key
-        )
+        response = self._get("/admin/github/unlink", "context=global", manager)
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "Not enough permissions")
 
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.github_token, "token")
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
-        response = self.app.get(
-            "/admin/github/unlink", query="context=global&skey=" + admin.key
-        )
+        response = self._get("/admin/github/unlink", "context=global", social)
+        self.assertEqual(response.code, 303)
+
+        settings = appier_extras.admin.Settings.get_settings()
+        self.assertEqual(settings.github_token, None)
+
+        settings.github_token = "token"
+        settings.save()
+
+        response = self._get("/admin/github/unlink", "context=global", admin)
         self.assertEqual(response.code, 303)
 
         settings = appier_extras.admin.Settings.get_settings()
@@ -278,7 +326,7 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_github(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/github/oauth")
         self.assertEqual(response.code, 404)
@@ -295,23 +343,34 @@ class AdminPartTest(unittest.TestCase):
             with mock.patch.dict(
                 sys.modules, {"github": self._module("github", api=True)}
             ):
-                response = self.app.get(
-                    "/admin/github/oauth", query="code=code&state=global:"
-                )
+                query = "code=code&state=global:"
+
+                response = self._get("/admin/github/oauth", query)
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
+                response = self._get("/admin/github/oauth", query, user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/github/oauth", query, manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.github_token, None)
+                self.assertEqual(API.accesses, 0)
 
-                response = self.app.get(
-                    "/admin/github/oauth",
-                    query="code=code&state=global:&skey=" + admin.key,
-                )
+                response = self._get("/admin/github/oauth", query, social)
                 self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 1)
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.github_token, "access")
+
+                response = self._get("/admin/github/oauth", query, admin)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 2)
         finally:
             appier.conf_r("GITHUB_ID")
             appier.conf_r("GITHUB_SECRET")
@@ -319,7 +378,7 @@ class AdminPartTest(unittest.TestCase):
     def test_google(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/google")
         self.assertEqual(response.code, 404)
@@ -340,13 +399,23 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
 
-                response = self.app.get("/admin/google", query="context=global")
+                response = self._get("/admin/google", "context=global")
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                response = self.app.get(
-                    "/admin/google", query="context=global&skey=" + admin.key
-                )
+                response = self._get("/admin/google", "context=global", user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/google", "context=global", manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/google", "context=global", social)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
+
+                response = self._get("/admin/google", "context=global", admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
         finally:
@@ -354,6 +423,8 @@ class AdminPartTest(unittest.TestCase):
             appier.conf_r("GOOGLE_SECRET")
 
     def test_unlink_google(self):
+        admin, user, manager, social = self._accounts()
+
         settings = appier_extras.admin.Settings.get_settings()
         settings.google_token = "token"
         settings.google_refresh_token = "refresh"
@@ -361,18 +432,15 @@ class AdminPartTest(unittest.TestCase):
         settings.google_scope = ["email"]
         settings.save()
 
-        response = self.app.get("/admin/google/unlink", query="context=global")
+        response = self._get("/admin/google/unlink", "context=global")
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "User not authenticated")
 
-        settings = appier_extras.admin.Settings.get_settings()
-        self.assertEqual(settings.google_token, "token")
-        self.assertEqual(settings.google_refresh_token, "refresh")
+        response = self._get("/admin/google/unlink", "context=global", user)
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "Not enough permissions")
 
-        user = self._account("user")
-        response = self.app.get(
-            "/admin/google/unlink", query="context=global&skey=" + user.key
-        )
+        response = self._get("/admin/google/unlink", "context=global", manager)
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "Not enough permissions")
 
@@ -380,10 +448,7 @@ class AdminPartTest(unittest.TestCase):
         self.assertEqual(settings.google_token, "token")
         self.assertEqual(settings.google_refresh_token, "refresh")
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
-        response = self.app.get(
-            "/admin/google/unlink", query="context=global&skey=" + admin.key
-        )
+        response = self._get("/admin/google/unlink", "context=global", social)
         self.assertEqual(response.code, 303)
 
         settings = appier_extras.admin.Settings.get_settings()
@@ -392,10 +457,19 @@ class AdminPartTest(unittest.TestCase):
         self.assertEqual(settings.google_email, None)
         self.assertEqual(settings.google_scope, None)
 
+        settings.google_token = "token"
+        settings.save()
+
+        response = self._get("/admin/google/unlink", "context=global", admin)
+        self.assertEqual(response.code, 303)
+
+        settings = appier_extras.admin.Settings.get_settings()
+        self.assertEqual(settings.google_token, None)
+
     def test_oauth_google(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/google/oauth")
         self.assertEqual(response.code, 404)
@@ -412,27 +486,38 @@ class AdminPartTest(unittest.TestCase):
             with mock.patch.dict(
                 sys.modules, {"google": self._module("google", api=True)}
             ):
-                response = self.app.get(
-                    "/admin/google/oauth", query="code=code&state=global:"
-                )
+                query = "code=code&state=global:"
+
+                response = self._get("/admin/google/oauth", query)
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get("/admin/google/oauth", query, user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/google/oauth", query, manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.google_token, None)
                 self.assertEqual(settings.google_email, None)
+                self.assertEqual(API.accesses, 0)
 
-                response = self.app.get(
-                    "/admin/google/oauth",
-                    query="code=code&state=global:&skey=" + admin.key,
-                )
+                response = self._get("/admin/google/oauth", query, social)
                 self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 1)
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.google_token, "access")
                 self.assertEqual(settings.google_refresh_token, "refresh")
                 self.assertEqual(settings.google_email, "admin@domain.com")
                 self.assertEqual(settings.google_scope, ["email", "profile"])
+
+                response = self._get("/admin/google/oauth", query, admin)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 2)
         finally:
             appier.conf_r("GOOGLE_ID")
             appier.conf_r("GOOGLE_SECRET")
@@ -440,7 +525,7 @@ class AdminPartTest(unittest.TestCase):
     def test_live(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/live")
         self.assertEqual(response.code, 404)
@@ -461,13 +546,23 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
 
-                response = self.app.get("/admin/live", query="context=global")
+                response = self._get("/admin/live", "context=global")
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                response = self.app.get(
-                    "/admin/live", query="context=global&skey=" + admin.key
-                )
+                response = self._get("/admin/live", "context=global", user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/live", "context=global", manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/live", "context=global", social)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
+
+                response = self._get("/admin/live", "context=global", admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
         finally:
@@ -475,31 +570,37 @@ class AdminPartTest(unittest.TestCase):
             appier.conf_r("LIVE_SECRET")
 
     def test_unlink_live(self):
+        admin, user, manager, social = self._accounts()
+
         settings = appier_extras.admin.Settings.get_settings()
         settings.live_token = "token"
         settings.save()
 
-        response = self.app.get("/admin/live/unlink", query="context=global")
+        response = self._get("/admin/live/unlink", "context=global")
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "User not authenticated")
 
-        settings = appier_extras.admin.Settings.get_settings()
-        self.assertEqual(settings.live_token, "token")
+        response = self._get("/admin/live/unlink", "context=global", user)
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "Not enough permissions")
 
-        user = self._account("user")
-        response = self.app.get(
-            "/admin/live/unlink", query="context=global&skey=" + user.key
-        )
+        response = self._get("/admin/live/unlink", "context=global", manager)
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "Not enough permissions")
 
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.live_token, "token")
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
-        response = self.app.get(
-            "/admin/live/unlink", query="context=global&skey=" + admin.key
-        )
+        response = self._get("/admin/live/unlink", "context=global", social)
+        self.assertEqual(response.code, 303)
+
+        settings = appier_extras.admin.Settings.get_settings()
+        self.assertEqual(settings.live_token, None)
+
+        settings.live_token = "token"
+        settings.save()
+
+        response = self._get("/admin/live/unlink", "context=global", admin)
         self.assertEqual(response.code, 303)
 
         settings = appier_extras.admin.Settings.get_settings()
@@ -508,7 +609,7 @@ class AdminPartTest(unittest.TestCase):
     def test_oauth_live(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/live/oauth")
         self.assertEqual(response.code, 404)
@@ -525,23 +626,34 @@ class AdminPartTest(unittest.TestCase):
                 )
 
             with mock.patch.dict(sys.modules, {"live": self._module("live", api=True)}):
-                response = self.app.get(
-                    "/admin/live/oauth", query="code=code&state=global:"
-                )
+                query = "code=code&state=global:"
+
+                response = self._get("/admin/live/oauth", query)
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
+                response = self._get("/admin/live/oauth", query, user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/live/oauth", query, manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.live_token, None)
+                self.assertEqual(API.accesses, 0)
 
-                response = self.app.get(
-                    "/admin/live/oauth",
-                    query="code=code&state=global:&skey=" + admin.key,
-                )
+                response = self._get("/admin/live/oauth", query, social)
                 self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 1)
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.live_token, "access")
+
+                response = self._get("/admin/live/oauth", query, admin)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 2)
         finally:
             appier.conf_r("LIVE_ID")
             appier.conf_r("LIVE_SECRET")
@@ -549,7 +661,7 @@ class AdminPartTest(unittest.TestCase):
     def test_twitter(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/twitter")
         self.assertEqual(response.code, 404)
@@ -570,13 +682,23 @@ class AdminPartTest(unittest.TestCase):
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
 
-                response = self.app.get("/admin/twitter", query="context=global")
+                response = self._get("/admin/twitter", "context=global")
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
 
-                response = self.app.get(
-                    "/admin/twitter", query="context=global&skey=" + admin.key
-                )
+                response = self._get("/admin/twitter", "context=global", user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/twitter", "context=global", manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/twitter", "context=global", social)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
+
+                response = self._get("/admin/twitter", "context=global", admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(response.headers["Location"], AUTHORIZE_URL)
         finally:
@@ -584,23 +706,22 @@ class AdminPartTest(unittest.TestCase):
             appier.conf_r("TWITTER_SECRET")
 
     def test_unlink_twitter(self):
+        admin, user, manager, social = self._accounts()
+
         settings = appier_extras.admin.Settings.get_settings()
         settings.twitter_token = "token"
         settings.twitter_token_secret = "secret"
         settings.save()
 
-        response = self.app.get("/admin/twitter/unlink", query="context=global")
+        response = self._get("/admin/twitter/unlink", "context=global")
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "User not authenticated")
 
-        settings = appier_extras.admin.Settings.get_settings()
-        self.assertEqual(settings.twitter_token, "token")
-        self.assertEqual(settings.twitter_token_secret, "secret")
+        response = self._get("/admin/twitter/unlink", "context=global", user)
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "Not enough permissions")
 
-        user = self._account("user")
-        response = self.app.get(
-            "/admin/twitter/unlink", query="context=global&skey=" + user.key
-        )
+        response = self._get("/admin/twitter/unlink", "context=global", manager)
         self.assertEqual(response.code, 403)
         self.assertEqual(self._message(response), "Not enough permissions")
 
@@ -608,20 +729,26 @@ class AdminPartTest(unittest.TestCase):
         self.assertEqual(settings.twitter_token, "token")
         self.assertEqual(settings.twitter_token_secret, "secret")
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
-        response = self.app.get(
-            "/admin/twitter/unlink", query="context=global&skey=" + admin.key
-        )
+        response = self._get("/admin/twitter/unlink", "context=global", social)
         self.assertEqual(response.code, 303)
 
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.twitter_token, None)
         self.assertEqual(settings.twitter_token_secret, None)
 
+        settings.twitter_token = "token"
+        settings.save()
+
+        response = self._get("/admin/twitter/unlink", "context=global", admin)
+        self.assertEqual(response.code, 303)
+
+        settings = appier_extras.admin.Settings.get_settings()
+        self.assertEqual(settings.twitter_token, None)
+
     def test_oauth_twitter(self):
         self._ensure_mock()
 
-        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        admin, user, manager, social = self._accounts()
 
         response = self.app.get("/admin/twitter/oauth")
         self.assertEqual(response.code, 404)
@@ -640,26 +767,36 @@ class AdminPartTest(unittest.TestCase):
             with mock.patch.dict(
                 sys.modules, {"twitter": self._module("twitter", api=True)}
             ):
-                response = self.app.get(
-                    "/admin/twitter/oauth",
-                    query="oauth_verifier=verifier&state=global:",
-                )
+                query = "oauth_verifier=verifier&state=global:"
+
+                response = self._get("/admin/twitter/oauth", query)
                 self.assertEqual(response.code, 403)
                 self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get("/admin/twitter/oauth", query, user)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
+
+                response = self._get("/admin/twitter/oauth", query, manager)
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "Not enough permissions")
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.twitter_token, None)
                 self.assertEqual(settings.twitter_token_secret, None)
+                self.assertEqual(API.accesses, 0)
 
-                response = self.app.get(
-                    "/admin/twitter/oauth",
-                    query="oauth_verifier=verifier&state=global:&skey=" + admin.key,
-                )
+                response = self._get("/admin/twitter/oauth", query, social)
                 self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 1)
 
                 settings = appier_extras.admin.Settings.get_settings()
                 self.assertEqual(settings.twitter_token, "access")
                 self.assertEqual(settings.twitter_token_secret, "access_secret")
+
+                response = self._get("/admin/twitter/oauth", query, admin)
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 2)
         finally:
             appier.conf_r("TWITTER_KEY")
             appier.conf_r("TWITTER_SECRET")
@@ -698,7 +835,12 @@ class AdminPartTest(unittest.TestCase):
         data = json.loads(response.data.decode("utf-8"))
         return data["message"]
 
-    def _account(self, username, type=None):
+    def _get(self, location, query, account=None):
+        if account:
+            query += "&skey=" + account.key
+        return self.app.get(location, query=query)
+
+    def _account(self, username, type=None, tokens=None):
         account = appier_extras.admin.Account(
             username=username,
             email=username + "@domain.com",
@@ -707,4 +849,18 @@ class AdminPartTest(unittest.TestCase):
             type=type or appier_extras.admin.Account.USER_TYPE,
         )
         account.save()
+        if tokens:
+            role = appier_extras.admin.Role()
+            role.name = username
+            role.tokens = tokens
+            role.save()
+            account = account.reload(rules=False)
+            account.add_role_s(role.name)
         return account.reload(rules=False)
+
+    def _accounts(self):
+        admin = self._account("admin", type=appier_extras.admin.Account.ADMIN_TYPE)
+        user = self._account("user")
+        manager = self._account("manager", tokens=["admin"])
+        social = self._account("social", tokens=["admin.social"])
+        return admin, user, manager, social

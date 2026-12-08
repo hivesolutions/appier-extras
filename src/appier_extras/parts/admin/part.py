@@ -2068,6 +2068,8 @@ class AdminPart(
             exception=appier.OperationalError,
         )
         context, next = state.split(":", 1) if state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_facebook_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2078,7 +2080,6 @@ class AdminPart(
             if result:
                 return self.redirect(result)
         elif context == "global":
-            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.facebook_token = access_token
             settings.save()
@@ -2136,6 +2137,8 @@ class AdminPart(
             exception=appier.OperationalError,
         )
         context, next = state.split(":", 1) if state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_github_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2144,7 +2147,6 @@ class AdminPart(
             if result:
                 return self.redirect(result)
         elif context == "global":
-            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.github_token = access_token
             settings.save()
@@ -2213,6 +2215,8 @@ class AdminPart(
             exception=appier.OperationalError,
         )
         context, next = state.split(":", 1) if state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_google_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2221,7 +2225,6 @@ class AdminPart(
             if result:
                 return self.redirect(result)
         elif context == "global":
-            appier.ensure_login(self, token="admin.social", context="admin")
             user = api.self_user()
             email = user["emails"][0]["value"]
             info = api.token_info()
@@ -2287,6 +2290,8 @@ class AdminPart(
             exception=appier.OperationalError,
         )
         context, next = state.split(":", 1) if state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_live_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2295,7 +2300,6 @@ class AdminPart(
             if result:
                 return self.redirect(result)
         elif context == "global":
-            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.live_token = access_token
             settings.save()
@@ -2354,6 +2358,8 @@ class AdminPart(
         )
         state = self.field("state")
         context, next = state.split(":", 1) if state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_twitter_api()
         oauth_token, oauth_token_secret = api.oauth_access(oauth_verifier)
         if context == "login":
@@ -2366,7 +2372,6 @@ class AdminPart(
             if result:
                 return self.redirect(result)
         elif context == "global":
-            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.twitter_token = oauth_token
             settings.twitter_token_secret = oauth_token_secret
