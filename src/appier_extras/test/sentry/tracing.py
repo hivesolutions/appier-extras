@@ -63,6 +63,22 @@ class RateSamplerTest(unittest.TestCase):
         result = sampler.should_sample(None, 0, "name")
         self.assertEqual(result.decision, sampling.Decision.DROP)
 
+        sampler.rate = 1.0
+        result = sampler.should_sample(
+            None, 1, "find", kind=opentelemetry.trace.SpanKind.CLIENT
+        )
+        self.assertEqual(result.decision, sampling.Decision.DROP)
+
+        result = sampler.should_sample(
+            None, 1, "GET /", kind=opentelemetry.trace.SpanKind.SERVER
+        )
+        self.assertEqual(result.decision, sampling.Decision.RECORD_AND_SAMPLE)
+
+        result = sampler.should_sample(
+            None, 1, "job", kind=opentelemetry.trace.SpanKind.INTERNAL
+        )
+        self.assertEqual(result.decision, sampling.Decision.RECORD_AND_SAMPLE)
+
         trace_state = opentelemetry.trace.TraceState([("vendor", "value")])
         span = opentelemetry.trace.NonRecordingSpan(
             opentelemetry.trace.SpanContext(1, 2, True, trace_state=trace_state)
@@ -71,6 +87,11 @@ class RateSamplerTest(unittest.TestCase):
         sampler.rate = 1.0
         result = sampler.should_sample(context, 1, "name")
         self.assertEqual(result.trace_state.get("vendor"), "value")
+
+        result = sampler.should_sample(
+            context, 1, "find", kind=opentelemetry.trace.SpanKind.CLIENT
+        )
+        self.assertEqual(result.decision, sampling.Decision.RECORD_AND_SAMPLE)
 
     def test_get_description(self):
         sampler = appier_extras.parts.sentry.RateSampler(0.5)

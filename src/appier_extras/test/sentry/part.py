@@ -535,6 +535,22 @@ class SentryPartTest(unittest.TestCase):
                 server.resource.attributes["service.name"], self.app.name_b
             )
 
+            tracer = opentelemetry.trace.get_tracer("test")
+            with tracer.start_as_current_span(
+                "orphan", kind=opentelemetry.trace.SpanKind.CLIENT
+            ):
+                pass
+            with tracer.start_as_current_span("job"):
+                with tracer.start_as_current_span(
+                    "query", kind=opentelemetry.trace.SpanKind.CLIENT
+                ):
+                    pass
+            self.app.sentry_part.flush()
+            names = [span.name for span in exporter.get_finished_spans()]
+            self.assertEqual("orphan" in names, False)
+            self.assertEqual("job" in names, True)
+            self.assertEqual("query" in names, True)
+
             event = self._events()[0]
             self.assertEqual(
                 event["contexts"]["trace"]["trace_id"],
