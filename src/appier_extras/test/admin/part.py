@@ -283,6 +283,25 @@ class AdminPartTest(unittest.TestCase):
             appier.conf_r("TWITTER_KEY")
             appier.conf_r("TWITTER_SECRET")
 
+    def test_socials(self):
+        self._ensure_mock()
+
+        part = self.app.admin_part
+
+        appier.conf_s("GOOGLE_ID", "id")
+        appier.conf_s("GOOGLE_SECRET", "secret")
+        try:
+            with mock.patch.dict(sys.modules, {"google": self._module("google")}):
+                self.assertEqual("google" in part.socials(), False)
+
+            with mock.patch.dict(
+                sys.modules, {"google": self._module("google", api=True)}
+            ):
+                self.assertEqual("google" in part.socials(), True)
+        finally:
+            appier.conf_r("GOOGLE_ID")
+            appier.conf_r("GOOGLE_SECRET")
+
     def _ensure_mock(self):
         if not mock:
             self.skipTest("Mock not available")
