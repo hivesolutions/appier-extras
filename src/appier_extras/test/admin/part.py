@@ -170,6 +170,33 @@ class AdminPartTest(unittest.TestCase):
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.facebook_token, None)
 
+        response = self._get("/admin/facebook/unlink", "next=https://example.com/")
+        self.assertEqual(response.code, 401)
+        self.assertEqual(self._message(response), "Attempt to redirect to absolute URL")
+
+    def test_unset_facebook(self):
+        account = self._account("user")
+        account.facebook_id = "id"
+        account.facebook_token = "token"
+        account.twitter_username = "other"
+        account.save()
+
+        response = self.app.get("/admin/facebook/unset")
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "User not authenticated")
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.facebook_id, "id")
+        self.assertEqual(account.facebook_token, "token")
+
+        response = self.app.get("/admin/facebook/unset", query="skey=" + account.key)
+        self.assertEqual(response.code, 303)
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.facebook_id, None)
+        self.assertEqual(account.facebook_token, None)
+        self.assertEqual(account.twitter_username, "other")
+
     def test_oauth_facebook(self):
         self._ensure_mock()
 
@@ -218,6 +245,16 @@ class AdminPartTest(unittest.TestCase):
                 response = self._get("/admin/facebook/oauth", query, admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(API.accesses, 2)
+
+                response = self._get("/admin/facebook/oauth", "code=code&state=global")
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get(
+                    "/admin/facebook/oauth", "code=code&state=global", admin
+                )
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 3)
         finally:
             appier.conf_r("FB_ID")
             appier.conf_r("FB_SECRET")
@@ -308,11 +345,18 @@ class AdminPartTest(unittest.TestCase):
 
     def test_unset_github(self):
         account = self._account("user")
-        account.github_login = "octocat"
-        account.github_token = "github"
-        account.twitter_username = "tweeter"
-        account.twitter_token = "twitter"
+        account.github_login = "id"
+        account.github_token = "token"
+        account.twitter_username = "other"
         account.save()
+
+        response = self.app.get("/admin/github/unset")
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "User not authenticated")
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.github_login, "id")
+        self.assertEqual(account.github_token, "token")
 
         response = self.app.get("/admin/github/unset", query="skey=" + account.key)
         self.assertEqual(response.code, 303)
@@ -320,8 +364,7 @@ class AdminPartTest(unittest.TestCase):
         account = account.reload(rules=False)
         self.assertEqual(account.github_login, None)
         self.assertEqual(account.github_token, None)
-        self.assertEqual(account.twitter_username, "tweeter")
-        self.assertEqual(account.twitter_token, "twitter")
+        self.assertEqual(account.twitter_username, "other")
 
     def test_oauth_github(self):
         self._ensure_mock()
@@ -371,6 +414,16 @@ class AdminPartTest(unittest.TestCase):
                 response = self._get("/admin/github/oauth", query, admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(API.accesses, 2)
+
+                response = self._get("/admin/github/oauth", "code=code&state=global")
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get(
+                    "/admin/github/oauth", "code=code&state=global", admin
+                )
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 3)
         finally:
             appier.conf_r("GITHUB_ID")
             appier.conf_r("GITHUB_SECRET")
@@ -466,6 +519,29 @@ class AdminPartTest(unittest.TestCase):
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.google_token, None)
 
+    def test_unset_google(self):
+        account = self._account("user")
+        account.google_id = "id"
+        account.google_token = "token"
+        account.twitter_username = "other"
+        account.save()
+
+        response = self.app.get("/admin/google/unset")
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "User not authenticated")
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.google_id, "id")
+        self.assertEqual(account.google_token, "token")
+
+        response = self.app.get("/admin/google/unset", query="skey=" + account.key)
+        self.assertEqual(response.code, 303)
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.google_id, None)
+        self.assertEqual(account.google_token, None)
+        self.assertEqual(account.twitter_username, "other")
+
     def test_oauth_google(self):
         self._ensure_mock()
 
@@ -518,6 +594,16 @@ class AdminPartTest(unittest.TestCase):
                 response = self._get("/admin/google/oauth", query, admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(API.accesses, 2)
+
+                response = self._get("/admin/google/oauth", "code=code&state=global")
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get(
+                    "/admin/google/oauth", "code=code&state=global", admin
+                )
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 3)
         finally:
             appier.conf_r("GOOGLE_ID")
             appier.conf_r("GOOGLE_SECRET")
@@ -606,6 +692,29 @@ class AdminPartTest(unittest.TestCase):
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.live_token, None)
 
+    def test_unset_live(self):
+        account = self._account("user")
+        account.live_id = "id"
+        account.live_token = "token"
+        account.twitter_username = "other"
+        account.save()
+
+        response = self.app.get("/admin/live/unset")
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "User not authenticated")
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.live_id, "id")
+        self.assertEqual(account.live_token, "token")
+
+        response = self.app.get("/admin/live/unset", query="skey=" + account.key)
+        self.assertEqual(response.code, 303)
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.live_id, None)
+        self.assertEqual(account.live_token, None)
+        self.assertEqual(account.twitter_username, "other")
+
     def test_oauth_live(self):
         self._ensure_mock()
 
@@ -654,6 +763,16 @@ class AdminPartTest(unittest.TestCase):
                 response = self._get("/admin/live/oauth", query, admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(API.accesses, 2)
+
+                response = self._get("/admin/live/oauth", "code=code&state=global")
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get(
+                    "/admin/live/oauth", "code=code&state=global", admin
+                )
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 3)
         finally:
             appier.conf_r("LIVE_ID")
             appier.conf_r("LIVE_SECRET")
@@ -745,6 +864,29 @@ class AdminPartTest(unittest.TestCase):
         settings = appier_extras.admin.Settings.get_settings()
         self.assertEqual(settings.twitter_token, None)
 
+    def test_unset_twitter(self):
+        account = self._account("user")
+        account.twitter_username = "id"
+        account.twitter_token = "token"
+        account.github_login = "other"
+        account.save()
+
+        response = self.app.get("/admin/twitter/unset")
+        self.assertEqual(response.code, 403)
+        self.assertEqual(self._message(response), "User not authenticated")
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.twitter_username, "id")
+        self.assertEqual(account.twitter_token, "token")
+
+        response = self.app.get("/admin/twitter/unset", query="skey=" + account.key)
+        self.assertEqual(response.code, 303)
+
+        account = account.reload(rules=False)
+        self.assertEqual(account.twitter_username, None)
+        self.assertEqual(account.twitter_token, None)
+        self.assertEqual(account.github_login, "other")
+
     def test_oauth_twitter(self):
         self._ensure_mock()
 
@@ -797,6 +939,20 @@ class AdminPartTest(unittest.TestCase):
                 response = self._get("/admin/twitter/oauth", query, admin)
                 self.assertEqual(response.code, 303)
                 self.assertEqual(API.accesses, 2)
+
+                response = self._get(
+                    "/admin/twitter/oauth", "oauth_verifier=verifier&state=global"
+                )
+                self.assertEqual(response.code, 403)
+                self.assertEqual(self._message(response), "User not authenticated")
+
+                response = self._get(
+                    "/admin/twitter/oauth",
+                    "oauth_verifier=verifier&state=global",
+                    admin,
+                )
+                self.assertEqual(response.code, 303)
+                self.assertEqual(API.accesses, 3)
         finally:
             appier.conf_r("TWITTER_KEY")
             appier.conf_r("TWITTER_SECRET")

@@ -2045,8 +2045,9 @@ class AdminPart(
             settings = models.Settings.get_settings()
             settings.facebook_token = None
             settings.save()
-        return self.redirect(next or self.url_for("admin.social"))
+        return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_facebook(self):
         next = self.field("next")
         self.unset_facebook_account()
@@ -2067,7 +2068,7 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
         if context == "global":
             appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_facebook_api()
@@ -2116,6 +2117,7 @@ class AdminPart(
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_github(self):
         next = self.field("next")
         self.unset_github_account()
@@ -2136,7 +2138,7 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
         if context == "global":
             appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_github_api()
@@ -2194,6 +2196,7 @@ class AdminPart(
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_google(self):
         next = self.field("next")
         self.unset_google_account()
@@ -2214,7 +2217,7 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
         if context == "global":
             appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_google_api()
@@ -2269,6 +2272,7 @@ class AdminPart(
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_live(self):
         next = self.field("next")
         self.unset_live_account()
@@ -2289,7 +2293,7 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
         if context == "global":
             appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_live_api()
@@ -2338,6 +2342,7 @@ class AdminPart(
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_twitter(self):
         next = self.field("next")
         self.unset_twitter_account()
@@ -2357,7 +2362,7 @@ class AdminPart(
             exception=appier.OperationalError,
         )
         state = self.field("state")
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
         if context == "global":
             appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_twitter_api()
