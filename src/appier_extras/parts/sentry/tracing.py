@@ -43,6 +43,11 @@ class RateSampler(object):
     (callers), as the caller chooses the trace identifier and would
     otherwise be able to force the sampling of its traces.
 
+    The client spans (eg: database queries and outbound requests)
+    without a parent never start a trace, as they are made outside
+    of a request or job (eg: background loops) and would otherwise
+    start a trace of their own for each of them.
+
     The OpenTelemetry SDK is only imported when the sampler is
     created, so that this module can be imported without it.
     """
@@ -65,13 +70,15 @@ class RateSampler(object):
         links=None,
         trace_state=None,
     ):
-        is_sampled = random.random() < self.rate
+        span = self._trace.get_current_span(parent_context)
+        is_root = not span.get_span_context().is_valid
+        is_orphan = is_root and kind == self._trace.SpanKind.CLIENT
+        is_sampled = not is_orphan and random.random() < self.rate
         decision = (
             self._sampling.Decision.RECORD_AND_SAMPLE
             if is_sampled
             else self._sampling.Decision.DROP
         )
-        span = self._trace.get_current_span(parent_context)
         return self._sampling.SamplingResult(
             decision,
             attributes if is_sampled else None,
