@@ -2026,7 +2026,7 @@ class AdminPart(
         state = context + ":" + next
         secure = not context == "login"
         if secure:
-            appier.ensure("admin")
+            appier.ensure_login(self, token="admin.social", context="admin")
         scope = self.owner.admin_facebook_scope if secure else None
         url = self.ensure_facebook_api(state=state, scope=scope, refresh=secure)
         if url:
@@ -2041,11 +2041,13 @@ class AdminPart(
         if context == "login":
             self.session.pop("fb.access_token", None)
         elif context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.facebook_token = None
             settings.save()
-        return self.redirect(next or self.url_for("admin.social"))
+        return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_facebook(self):
         next = self.field("next")
         self.unset_facebook_account()
@@ -2066,7 +2068,9 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_facebook_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2092,7 +2096,7 @@ class AdminPart(
         state = context + ":" + next
         secure = not context == "login"
         if secure:
-            appier.ensure("admin")
+            appier.ensure_login(self, token="admin.social", context="admin")
         scope = self.owner.admin_github_scope if secure else None
         url = self.ensure_github_api(state=state, scope=scope, refresh=secure)
         if url:
@@ -2107,14 +2111,16 @@ class AdminPart(
         if context == "login":
             self.session.pop("gh.access_token", None)
         elif context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.github_token = None
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_github(self):
         next = self.field("next")
-        self.unset_twitter_account()
+        self.unset_github_account()
         return self.redirect(
             next or self.url_for(self.owner.admin_login_redirect), relative=True
         )
@@ -2132,7 +2138,9 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_github_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2156,7 +2164,7 @@ class AdminPart(
         state = context + ":" + next
         secure = not context == "login"
         if secure:
-            appier.ensure("admin")
+            appier.ensure_login(self, token="admin.social", context="admin")
         scope = self.owner.admin_google_scope if secure else None
         access_type = "offline" if secure else None
         approval_prompt = True if secure else False
@@ -2179,6 +2187,7 @@ class AdminPart(
         if context == "login":
             self.session.pop("gg.access_token", None)
         elif context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.google_token = None
             settings.google_refresh_token = None
@@ -2187,6 +2196,7 @@ class AdminPart(
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_google(self):
         next = self.field("next")
         self.unset_google_account()
@@ -2207,7 +2217,9 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_google_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2239,7 +2251,7 @@ class AdminPart(
         state = context + ":" + next
         secure = not context == "login"
         if secure:
-            appier.ensure("admin")
+            appier.ensure_login(self, token="admin.social", context="admin")
         scope = self.owner.admin_live_scope if secure else None
         url = self.ensure_live_api(state=state, scope=scope, refresh=secure)
         if url:
@@ -2254,11 +2266,13 @@ class AdminPart(
         if context == "login":
             self.session.pop("live.access_token", None)
         elif context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.live_token = None
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_live(self):
         next = self.field("next")
         self.unset_live_account()
@@ -2279,7 +2293,9 @@ class AdminPart(
             message="Invalid OAuth response (%s)" % error,
             exception=appier.OperationalError,
         )
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_live_api()
         access_token = api.oauth_access(code)
         if context == "login":
@@ -2303,7 +2319,7 @@ class AdminPart(
         state = context + ":" + next
         secure = not context == "login"
         if secure:
-            appier.ensure("admin")
+            appier.ensure_login(self, token="admin.social", context="admin")
         url = self.ensure_twitter_api(state=state, refresh=secure)
         if url:
             return self.redirect(url)
@@ -2319,12 +2335,14 @@ class AdminPart(
             self.session.pop("tw.oauth_token_secret", None)
             self.session.pop("tw.oauth_temporary", None)
         elif context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
             settings = models.Settings.get_settings()
             settings.twitter_token = None
             settings.twitter_token_secret = None
             settings.save()
         return self.redirect(next or self.url_for("admin.social"), relative=True)
 
+    @appier.ensure(context="admin")
     def unset_twitter(self):
         next = self.field("next")
         self.unset_twitter_account()
@@ -2344,7 +2362,9 @@ class AdminPart(
             exception=appier.OperationalError,
         )
         state = self.field("state")
-        context, next = state.split(":", 1) if state else (state, None)
+        context, next = state.split(":", 1) if state and ":" in state else (state, None)
+        if context == "global":
+            appier.ensure_login(self, token="admin.social", context="admin")
         api = self.get_twitter_api()
         oauth_token, oauth_token_secret = api.oauth_access(oauth_verifier)
         if context == "login":
